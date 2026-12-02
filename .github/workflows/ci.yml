@@ -24,5 +24,20 @@ jobs:
           test -f _site/404.html
           test -f _site/learn.html
           test -f _site/learn/deep.html
+          test -f _site/styled.html
+          test -f _site/styled-two.html
           test -f _site/.nojekyll
           grep -q "Hello from documaru CI" _site/index.html
+          grep -q "rgb(12, 34, 56)" _site/styled.html
+          grep -q "rgb(65, 43, 21)" _site/styled.html
+          grep -q "rgb(65, 43, 21)" _site/styled-two.html
+
+          if grep -q '<link[^>]*rel="stylesheet"' _site/styled.html; then
+            echo "::error::page styles were not inlined"
+            exit 1
+          fi
+
+          if grep -q "rgb(12, 34, 56)" _site/index.html || grep -q "rgb(65, 43, 21)" _site/index.html; then
+            echo "::error::page styles leaked into another route"
+            exit 1
+          fi

@@ -13,7 +13,21 @@ injectDOMPolyfill(globalThis)
 
 const buildPath = (...segments: string[]) => path.resolve(import.meta.dirname, "../build/", ...segments)
 
-const { entries, modules } = await import("../build/bundle.json.map", { with: { type: "json" } })
+interface ChunkMeta {
+  fileName: string
+  imports: string[]
+  dynamicImports: string[]
+  assets: string[]
+}
+
+interface BundleMap {
+  entries: Record<string, ChunkMeta>
+  modules: Record<string, ChunkMeta>
+  chunks: Record<string, ChunkMeta>
+}
+
+const bundle = await import("../build/bundle.json.map", { with: { type: "json" } }) as BundleMap
+const { entries, modules, chunks } = bundle
 const { component, inflator } = await import("../build/" + entries.essential.fileName)
 
 const { WebJSXSerializerAsync } = await import("@denshya/tama")
@@ -32,12 +46,50 @@ routes.forEach(route => {
   Bun.write(Bun.file(buildPath(outputName(route.page.route) + ".md")), Bun.file(route.filePath.slice(1)))
 })
 
-const styles = await Promise.all(
-  entries.essential.assets.map(async cssPath => {
-    const { default: cssContent } = await import("../build/" + cssPath + "?raw")
-    return `<style>${cssContent}</style>`
-  })
-)
+/**
+ * CSS files reachable from a chunk through its static imports.
+ * Dependencies come first so a page stylesheet wins over shared component styles.
+ */
+function cssAssetsOf(chunk: ChunkMeta | undefined): string[] {
+  const visitedChunks = new Set<string>()
+  const visitedAssets = new Set<string>()
+  const assets: string[] = []
+
+  function visit(fileName: string): void {
+    if (visitedChunks.has(fileName)) return
+    visitedChunks.add(fileName)
+
+    const current = chunks[fileName]
+    if (current == null) return
+
+    for (const imported of current.imports) visit(imported)
+    for (const asset of current.assets) {
+      if (visitedAssets.has(asset)) continue
+      visitedAssets.add(asset)
+      assets.push(asset)
+    }
+  }
+
+  if (chunk != null) visit(chunk.fileName)
+  return assets
+}
+
+const styleCache = new Map<string, Promise<string>>()
+function inlineStyle(asset: string): Promise<string> {
+  let style = styleCache.get(asset)
+  if (style == null) {
+    style = import("../build/" + asset + "?raw").then(module => `<style>${module.default}</style>`)
+    styleCache.set(asset, style)
+  }
+  return style
+}
+
+const globalCss = [...new Set([
+  ...cssAssetsOf(entries.essential),
+  ...cssAssetsOf(entries.index),
+])]
+const globalCssSet = new Set(globalCss)
+const globalStyles = await Promise.all(globalCss.map(inlineStyle))
 
 for await (const route of routes) {
   const preloads = [
@@ -46,16 +98,23 @@ for await (const route of routes) {
     ...modules[route.filePath].imports ?? []
   ].map(importPath => `<link rel="preload" as="script" crossorigin href="${site.base}${importPath}">`)
 
+  const pageCss = cssAssetsOf(modules[route.filePath]).filter(asset => !globalCssSet.has(asset))
+  const pageStyles = await Promise.all(pageCss.map(inlineStyle))
+  const inlinedCss = [...globalCss, ...pageCss]
+
   window.location.pathname = route.path
   window.dispatchEvent(new PopStateEvent("popstate"))
 
   const appString = await jsxSerializer.asyncComponentToString(component)
   let html = templateHTML
     .replace(/<title>[\s\S]*?<\/title>/, () => metaTags(route.page))
-    .replace("<!--head-->", () => [...preloads, ...styles].join("\n"))
+    .replace("<!--head-->", () => [...preloads, ...globalStyles, ...pageStyles].join("\n"))
     .replace("<!--element-->", () => appString)
 
-  entries.essential.assets.forEach(x => html = html.replace(`<link rel="stylesheet" crossorigin href="${site.base}${x}">`, ""))
+  for (const asset of inlinedCss) {
+    const href = escapeRegExp(site.base + asset)
+    html = html.replace(new RegExp(`<link(?=[^>]*\\brel="stylesheet")(?=[^>]*\\bhref="${href}")[^>]*>`, "g"), "")
+  }
 
   await Bun.write(Bun.file(buildPath(outputName(route.page.route) + ".html")), html)
 }
@@ -86,4 +145,8 @@ function metaTags(page: { route: string, title: string, description: string }) {
 
 function escapeHtml(text: string) {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+}
+
+function escapeRegExp(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }

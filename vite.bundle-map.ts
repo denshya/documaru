@@ -1,9 +1,30 @@
 import { Plugin } from "vite"
 
+interface ChunkMeta {
+  fileName: string
+  imports: string[]
+  dynamicImports: string[]
+  assets: string[]
+}
+
+interface AssetMeta {
+  fileName: string
+  imports: string[]
+}
+
+interface BundleMap {
+  entries: Record<string, ChunkMeta>
+  modules: Record<string, ChunkMeta>
+  /** Every chunk by file name, including shared chunks without a facade module. */
+  chunks: Record<string, ChunkMeta>
+  assets: Record<string, AssetMeta>
+}
+
 function generateBundleMap(): Plugin {
-  const source = {
+  const source: BundleMap = {
     entries: {},
     modules: {},
+    chunks: {},
     assets: {}
   }
 
@@ -12,12 +33,13 @@ function generateBundleMap(): Plugin {
     generateBundle(options, bundle) {
       for (const output of Object.values(bundle)) {
         if (output.type === "chunk") {
-          const chunkMeta = {
+          const chunkMeta: ChunkMeta = {
             fileName: output.fileName,
             imports: output.imports,
             dynamicImports: output.dynamicImports,
             assets: [...output.viteMetadata.importedCss]
           }
+          source.chunks[output.fileName] = chunkMeta
           if (output.isEntry === false) {
             const moduleId = output.facadeModuleId?.replace(import.meta.dirname, "") ?? "other"
             source.modules[moduleId] = chunkMeta
@@ -27,7 +49,7 @@ function generateBundleMap(): Plugin {
         }
 
         if (output.type === "asset" && !output.fileName.endsWith(".map")) {
-          const chunkMeta = {
+          const chunkMeta: AssetMeta = {
             fileName: output.fileName,
             imports: output.names,
           }
