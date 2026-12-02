@@ -2,6 +2,7 @@ import mdx from "@mdx-js/rollup"
 import rehypeHighlight, { RehypeShikiOptions } from "@shikijs/rehype"
 import { transformerNotationDiff, transformerNotationHighlight, transformerRenderIndentGuides } from "@shikijs/transformers"
 import { ShikiTransformer } from "@shikijs/types"
+import * as fs from "fs"
 import { Element, ElementContent, Root } from "hast"
 import * as path from "path"
 import rehypeAutolinkHeadings from "rehype-autolink-headings"
@@ -16,6 +17,28 @@ import { createRouteTable, SiteOptions } from "./vite.site"
 const ADMONITIONS = ["note", "tip", "important", "warning", "caution"]
 const CODE_ICONS = new Set(["ts", "tsx", "css", "json"])
 
+/**
+ * Fills an empty code fence carrying `source="./file"` with that file's
+ * contents before Shiki runs. Keeps docs code blocks identical to the
+ * component source instead of copying it into the MDX.
+ */
+function remarkSource() {
+  return (tree: unknown, file: { path?: string }) => {
+    if (file.path == null) return
+    const directory = path.dirname(file.path)
+
+    visit(tree as any, "code", (node: any) => {
+      const source = parseMeta(node.meta ?? "").get("source")
+      if (source == null) return
+
+      const fullPath = path.resolve(directory, source)
+      if (!fs.existsSync(fullPath)) throw new Error(`remarkSource: '${source}' not found from '${file.path}'`)
+
+      node.value = fs.readFileSync(fullPath, "utf8").replace(/\r\n/g, "\n").replace(/\n$/, "")
+    })
+  }
+}
+
 function articleMdx(options: SiteOptions): Plugin {
   const icons = options.base + "static/icons.svg"
 
@@ -23,6 +46,7 @@ function articleMdx(options: SiteOptions): Plugin {
     jsxImportSource: "@denshya/tama/jsx/virtual",
     remarkPlugins: [
       remarkGfm,
+      remarkSource,
       [githubAdmonitions, {
         classNameMaps: {
           block: (title: string) => ["admonition", `admonition--${admonitionType(title)}`],
