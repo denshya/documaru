@@ -6,9 +6,9 @@
       "name": "pinely-web",
       "dependencies": {
         "@denshya/navigation": "^0.2.2",
-        "@denshya/reactive": "^0.10.0",
+        "@denshya/reactive": "^0.11.0",
         "@denshya/router": "^0.1.0",
-        "@denshya/tama": "^0.8.2",
+        "@denshya/tama": "^0.9.0",
         "iterator-helpers-polyfill": "^3.0.1",
         "markdown-lexer": "^0.1.4",
         "urlpattern-polyfill": "10.1.0",
@@ -51,11 +51,11 @@
 
     "@denshya/navigation": ["@denshya/navigation@0.2.2", "", { "peerDependencies": { "@denshya/reactive": ">=0.5.2", "type-fest": ">=4.31.0" } }, "sha512-fCJs+dtDf/dnTfcsGRwZ8/aVQSrUlwigAOVT1McmGrEyiQPT/B7dvsr/Qp0lJXvNf1KECfgZaQoNFTtiKosnZg=="],
 
-    "@denshya/reactive": ["@denshya/reactive@0.10.0", "", {}, "sha512-wMLKw7jgZ2xL6rl+KWw/8yw6D5lsRsasOUwgttjE+ML10WcmhLpG2b7tAPc29wU1KtWwGcBRJrd1Aukk77SA+g=="],
+    "@denshya/reactive": ["@denshya/reactive@0.11.0", "", {}, "sha512-XS1AoyJpoD23ryRafjzEa4E1JrwobKW10Hwi7PNadJ1lfSnyEV0iLeuHfxcC2GweKBJkkRW9uoEec4AX+zQqaQ=="],
 
     "@denshya/router": ["@denshya/router@0.1.0", "", { "dependencies": { "@denshya/flow": ">0.2.0", "type-fest": "^4.31.0" } }, "sha512-ymuQ1Okwc1VdqfjAwK46JIA2aN2U9QzyXyF5kJL1zeUGxTCntrhokFC+YsvHNHBsOly0hgHgo164zBIK/dN0yQ=="],
 
-    "@denshya/tama": ["@denshya/tama@0.8.2", "", { "dependencies": { "node-group": "0.1.7" }, "peerDependencies": { "@denshya/reactive": ">=0.10.0" } }, "sha512-r+J73u3RznIJ3B3z34oZcRlVL24UrMmIyi7Pl0A8J8pdb+Jat32OC0vIGZHRLD4uOZIqXEeRVY4Gklak2etdJA=="],
+    "@denshya/tama": ["@denshya/tama@0.9.0", "", { "dependencies": { "node-group": "0.1.7" }, "peerDependencies": { "@denshya/reactive": ">=0.10.0" } }, "sha512-dv0rg5yKKmNHM5am0bGD6ABYL91MHL6BdWiiHSu8E8Eh2SWo6E1wo0qhT1SegEoYcUs75+SIrH+//U3Y3Q907w=="],
 
     "@eslint-community/eslint-utils": ["@eslint-community/eslint-utils@4.10.1", "", { "dependencies": { "eslint-visitor-keys": "^3.4.3" }, "peerDependencies": { "eslint": "^6.0.0 || ^7.0.0 || >=8.0.0" } }, "sha512-cuadcxVFE8sDK6iWJbs8Sn0av2Nrh2QSGQhVlBW9AaAHqHwjWsZHT8LJ4hFGPh7ASBV2deFdM7H/DPjulmh8rg=="],
 
