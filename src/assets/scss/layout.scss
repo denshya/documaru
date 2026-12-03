@@ -98,6 +98,11 @@
 	}
 }
 
+/* A stable list row around a swapped page view; the wrapper itself has no box. */
+.layout__dynamic {
+	display: contents;
+}
+
 .layout__toc {
 	position: sticky;
 	top: var(--topbar-height);

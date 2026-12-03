@@ -84,7 +84,11 @@ export default Layout
  * A list of one item is what makes the replacement happen right at the change.
  */
 function dynamic<T>(state: State<T>, render: (value: T) => unknown) {
-  return new StateArray(state.to(value => [value])).map(render)
+  // Each row is a plain element: a component row's insertion group detaches
+  // after connecting, which leaves list records with no node to insert before.
+  return new StateArray(state.to(value => [value])).map(value => (
+    <div className="layout__dynamic">{render(value)}</div>
+  ))
 }
 
 function Page(props: { view: PageView }) {
