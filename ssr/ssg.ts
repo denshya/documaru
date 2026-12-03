@@ -31,7 +31,24 @@ const { entries, modules, chunks } = bundle
 const { component, inflator } = await import("../build/" + entries.essential.fileName)
 
 const { WebJSXSerializerAsync } = await import("@denshya/tama")
-const jsxSerializer = new WebJSXSerializerAsync
+
+/** Tama 0.9 serializes `mounted` as an attribute; the SSG must omit hidden elements instead. */
+class SiteSerializer extends WebJSXSerializerAsync {
+  override async asyncJsxToString(jsx: any): Promise<string> {
+    const mounted = jsx.props?.mounted
+    if (mounted == null) return super.asyncJsxToString(jsx)
+
+    const value = typeof mounted.get === "function" ? mounted.get() : mounted.valueOf?.() ?? mounted
+    const visible = typeof mounted.valid === "function" ? mounted.valid(value) : Boolean(value)
+    if (!visible) return ""
+
+    const props = { ...jsx.props }
+    delete props.mounted
+    return super.asyncJsxToString({ ...jsx, props })
+  }
+}
+
+const jsxSerializer = new SiteSerializer
 jsxSerializer.inherit(inflator)
 
 const { default: templateHTML } = await import("../build/index.html?raw")

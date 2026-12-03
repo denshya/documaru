@@ -56,12 +56,17 @@ function LimitedItems(props: { nodes: NavNode[], limit?: number }) {
   const visible = props.nodes.slice(0, limit)
   const hidden = props.nodes.slice(limit)
   const expanded = new StateBoolean(hidden.some(node => routesOf(node).includes(currentRoute.current)))
+  // Separate from `expanded`: Tama 0.9 marks a `mounted` observable with `valid`, and any
+  // other prop bound to the same observable would then be treated as a mount guard.
+  const hiddenMounted = expanded.to(value => value)
   currentRoute.subscribe(route => hidden.some(node => routesOf(node).includes(route)) && expanded.set(true))
 
   return (
     <>
       <Items nodes={visible} />
-      {expanded.to(value => value ? <Items nodes={hidden} /> : null)}
+      <div className="sidebar__list-group" mounted={hiddenMounted}>
+        <Items nodes={hidden} />
+      </div>
       <button className="sidebar__more" type="button" aria-expanded={expanded} on={{ click: () => expanded.toggle() }}>
         {expanded.to(value => value ? "Less" : `More (+${hidden.length})`)}
       </button>
