@@ -42,6 +42,10 @@ declare module "virtual:documaru" {
     label: string
     route?: string
     children?: NavNode[]
+    /** The folder landing page, rendered in the section heading instead of the list. */
+    overview?: boolean
+    /** Maximum links rendered before the "more" control. */
+    limit?: number
   }
 
   export const site: Site

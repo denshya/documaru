@@ -15,12 +15,19 @@ function Sidebar() {
   return (
     <nav className="sidebar" aria-label="Documentation">
       {pages.length > 0 ? <Items nodes={pages} /> : null}
-      {sections.map(section => (
-        <section className="sidebar__section">
-          <h2 className="sidebar__heading">{section.label}</h2>
-          <Items nodes={section.children!} />
-        </section>
-      ))}
+      {sections.map(section => {
+        const overview = section.children!.find(node => node.overview)
+        const items = section.children!.filter(node => node.overview !== true)
+
+        return (
+          <section className="sidebar__section">
+            <h2 className="sidebar__heading">
+              {overview?.route ? <a href={href(overview.route)}>{section.label}</a> : section.label}
+            </h2>
+            <LimitedItems nodes={items} limit={section.limit} />
+          </section>
+        )
+      })}
     </nav>
   )
 }
@@ -39,6 +46,26 @@ function Items(props: { nodes: NavNode[] }) {
         </li>
       ))}
     </ul>
+  )
+}
+
+function LimitedItems(props: { nodes: NavNode[], limit?: number }) {
+  const limit = props.limit
+  if (limit == null || props.nodes.length <= limit) return <Items nodes={props.nodes} />
+
+  const visible = props.nodes.slice(0, limit)
+  const hidden = props.nodes.slice(limit)
+  const expanded = new StateBoolean(hidden.some(node => routesOf(node).includes(currentRoute.current)))
+  currentRoute.subscribe(route => hidden.some(node => routesOf(node).includes(route)) && expanded.set(true))
+
+  return (
+    <>
+      <Items nodes={visible} />
+      {expanded.to(value => value ? <Items nodes={hidden} /> : null)}
+      <button className="sidebar__more" type="button" aria-expanded={expanded} on={{ click: () => expanded.toggle() }}>
+        {expanded.to(value => value ? "Less" : `More (+${hidden.length})`)}
+      </button>
+    </>
   )
 }
 

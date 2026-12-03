@@ -36,7 +36,7 @@ export interface SiteOptions {
 interface Heading { depth: number, text: string, id: string }
 interface SearchRecord { route: string, page: string, heading: string, anchor: string, text: string }
 interface Crumb { label: string, route?: string }
-interface NavNode { label: string, route?: string, children?: NavNode[] }
+interface NavNode { label: string, route?: string, children?: NavNode[], overview?: boolean, limit?: number }
 
 interface Page {
   /** Path relative to the docs folder, e.g. `learn/01-intro.md`. */
@@ -63,6 +63,8 @@ interface Folder {
   index?: Page
   pages: Page[]
   folders: Map<string, Folder>
+  sidebarCount?: number
+  sidebarLimit?: number
 }
 
 
@@ -195,12 +197,17 @@ function analyze(file: string, source: string): Pick<Page, "frontmatter" | "head
   }
 }
 
-function readCategory(directory: string): { label?: string, order?: number } {
+function readCategory(directory: string): { label?: string, order?: number, sidebarCount?: number, sidebarLimit?: number } {
   try {
     const category: unknown = JSON.parse(fs.readFileSync(path.join(directory, "_category_.json"), "utf8"))
     if (!isRecord(category)) return {}
 
-    return { label: asString(category.label), order: asNumber(category.position) ?? asNumber(category.order) }
+    return {
+      label: asString(category.label),
+      order: asNumber(category.position) ?? asNumber(category.order),
+      sidebarCount: asNumber(category.sidebar_count),
+      sidebarLimit: asNumber(category.sidebar_limit),
+    }
   } catch {
     return {}
   }
@@ -351,6 +358,8 @@ function scan(options: SiteOptions, withDates: boolean) {
           order: category.order ?? prefixOrder(name) ?? Infinity,
           pages: [],
           folders: new Map,
+          sidebarCount: category.sidebarCount,
+          sidebarLimit: category.sidebarLimit,
         })
       }
       folder = folder.folders.get(name)!
@@ -372,7 +381,8 @@ function scan(options: SiteOptions, withDates: boolean) {
       ordered.push(index)
 
       if (index.nav && !index.landing) {
-        nodes.push({ label: index.label === folder.label ? "Overview" : index.label, route: index.route })
+        const label = index.label === folder.label ? "Overview" : index.label
+        nodes.push({ label, route: index.route, overview: label === "Overview" })
       }
     }
 
@@ -391,10 +401,15 @@ function scan(options: SiteOptions, withDates: boolean) {
 
       const child = entry.folder
       const children = build(child, [...crumbs, { label: child.label, route: child.index?.route }])
-      if (children.length > 0) nodes.push({ label: child.label, children })
+      if (children.length > 0) nodes.push({ label: child.label, children, limit: child.sidebarLimit })
     }
 
-    return nodes
+    if (folder.sidebarCount == null) return nodes
+
+    return [
+      ...nodes.filter(node => node.overview),
+      ...nodes.filter(node => node.overview !== true).slice(0, folder.sidebarCount),
+    ]
   }
 
   const tree = build(root, [])
