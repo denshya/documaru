@@ -41,7 +41,7 @@ function Items(props: { nodes: NavNode[] }) {
       {props.nodes.map(node => (
         <li>
           {node.children != null ? <Group node={node} /> : (
-            <a className="sidebar__link" classMods={{ active: currentRoute.is(node.route!) }} href={href(node.route!)}>{node.label}</a>
+            <a className={currentRoute.to(route => route === node.route ? "sidebar__link sidebar__link--active" : "sidebar__link")} href={href(node.route!)}>{node.label}</a>
           )}
         </li>
       ))}
