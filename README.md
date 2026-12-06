@@ -141,6 +141,7 @@ features:
 - "On this page" outline, breadcrumbs, previous and next links.
 - "Edit this page" links and last-updated dates.
 - Prerendered pages with titles and descriptions for search engines and link previews.
+- `llms.txt` with the home page introduction and a linked sitemap, plus `llms-full.txt` with every page in one document.
 
 Last-updated dates come from git history. `actions/checkout` fetches a single commit by default, so they only show up with the full history:
 

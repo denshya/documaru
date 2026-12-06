@@ -420,6 +420,115 @@ function scan(options: SiteOptions, withDates: boolean) {
 }
 
 
+const LLMS_FILE = "llms.txt"
+const LLMS_FULL_FILE = "llms-full.txt"
+
+/** Raw markdown copy that static generation writes next to a page. */
+function markdownPath(route: string) {
+  return (route === "/" ? "index" : route.slice(1)) + ".md"
+}
+
+/** Page source without frontmatter, MDX modules or its own heading. */
+function pageMarkdown(page: Page, docsDir: string) {
+  const source = fs.readFileSync(path.join(docsDir, page.file), "utf8")
+  let body = splitFrontmatter(source).body
+  if (page.file.endsWith(".mdx")) body = body.replace(/^(import|export)\s.*$/gm, "")
+  return body.replace(/^\s*#\s+.*(?:\r?\n|$)/, "").trim()
+}
+
+/** Opening paragraphs of the home page, up to the first section. */
+function pageLead(page: Page, docsDir: string) {
+  const body = pageMarkdown(page, docsDir)
+  const section = body.search(/^##\s/m)
+  return (section < 0 ? body : body.slice(0, section)).trim()
+}
+
+function llmsEntry(page: Page, base: string) {
+  const description = page.description ? ": " + squash(page.description) : ""
+  return `- [${page.title}](${base}${markdownPath(page.route)})${description}`
+}
+
+/** First route inside a sidebar node, including nested folders. */
+function firstRouteOf(node: NavNode): string | undefined {
+  if (node.route != null) return node.route
+  for (const child of node.children ?? []) {
+    const route = firstRouteOf(child)
+    if (route != null) return route
+  }
+}
+
+/** Pages grouped by their top-level folder, in sidebar order. */
+function llmsSections(pages: Page[], tree: NavNode[]) {
+  const labels = new Map<string, string>()
+  for (const node of tree) {
+    if (node.children == null) continue
+    const route = firstRouteOf(node)
+    const name = route?.split("/").filter(Boolean)[0]
+    if (name != null) labels.set(name, node.label)
+  }
+
+  const groups = new Map<string, Page[]>()
+  for (const page of pages) {
+    if (page.route === "/404") continue
+    const segments = page.file.split("/")
+    const key = segments.length > 1 ? cleanSegment(segments[0]) : ""
+    groups.set(key, [...(groups.get(key) ?? []), page])
+  }
+
+  return [...groups].map(([key, group]) => ({
+    label: key === "" ? "Docs" : labels.get(key) ?? startCase(key),
+    pages: group,
+  }))
+}
+
+/**
+ * `llms.txt`: the home page introduction and a link to every page.
+ * Links point at the markdown copies, which are cleaner for language models
+ * than the rendered HTML.
+ */
+function createLlmsTxt({ site, pages, tree }: ReturnType<typeof scan>, docsDir: string) {
+  const home = pages.find(page => page.route === "/")
+  const paragraphs = home == null ? [] : pageLead(home, docsDir).split(/\n{2,}/)
+  const summary = paragraphs[0]?.trim() ? squash(paragraphs[0]) : site.description
+  const details = paragraphs.slice(1).join("\n\n")
+
+  const lines = [`# ${site.title}`, ""]
+  if (summary) lines.push(`> ${summary}`, "")
+  if (details) lines.push(details, "")
+
+  for (const section of llmsSections(pages, tree)) {
+    lines.push(`## ${section.label}`, "")
+    lines.push(...section.pages.map(page => llmsEntry(page, site.base)))
+    lines.push("")
+  }
+
+  lines.push("## Optional", "", `- [Full documentation](${site.base}${LLMS_FULL_FILE})`, "")
+  return lines.join("\n").trimEnd() + "\n"
+}
+
+/** `llms-full.txt`: every page as one markdown document. */
+function createLlmsFullTxt({ site, pages }: ReturnType<typeof scan>, docsDir: string) {
+  const home = pages.find(page => page.route === "/")
+  const homeMarkdown = home == null ? "" : pageMarkdown(home, docsDir)
+  const summary = homeMarkdown.trim() ? squash(homeMarkdown.split(/\n{2,}/)[0]) : site.description
+  const header = [
+    `# ${site.title}`,
+    summary ? `> ${summary}` : "",
+    homeMarkdown,
+  ].filter(Boolean).join("\n\n")
+
+  const documents = pages
+    .filter(page => page !== home && page.route !== "/404")
+    .map(page => [
+      `# ${page.title}`,
+      `Source: ${site.base}${markdownPath(page.route)}`,
+      pageMarkdown(page, docsDir),
+    ].join("\n\n"))
+
+  return [header, ...documents].join("\n\n---\n\n").trimEnd() + "\n"
+}
+
+
 function documaruSite(options: SiteOptions): Plugin[] {
   let cache: ReturnType<typeof scan> | null = null
   let isBuild = false
@@ -437,6 +546,14 @@ function documaruSite(options: SiteOptions): Plugin[] {
   const site: Plugin = {
     name: "documaru:site",
     enforce: "pre",
+
+    buildStart() {
+      if (!isBuild) return
+
+      const scanned = data()
+      this.emitFile({ type: "asset", fileName: LLMS_FILE, source: createLlmsTxt(scanned, options.docsDir) })
+      this.emitFile({ type: "asset", fileName: LLMS_FULL_FILE, source: createLlmsFullTxt(scanned, options.docsDir) })
+    },
 
     configResolved(config) {
       isBuild = config.command === "build"
@@ -487,6 +604,16 @@ function documaruSite(options: SiteOptions): Plugin[] {
       server.watcher.add(options.docsDir)
       server.middlewares.use((request, response, next) => {
         const pathname = decodeURIComponent((request.url ?? "").split("?")[0])
+        if (pathname === options.base + LLMS_FILE || pathname === options.base + LLMS_FULL_FILE) {
+          const scanned = data()
+          const body = pathname === options.base + LLMS_FULL_FILE
+            ? createLlmsFullTxt(scanned, options.docsDir)
+            : createLlmsTxt(scanned, options.docsDir)
+
+          response.setHeader("Content-Type", "text/plain; charset=utf-8")
+          response.end(body)
+          return
+        }
         if (!pathname.startsWith(options.base) || PAGE_EXTENSION.test(pathname)) return next()
 
         const file = path.join(options.docsDir, pathname.slice(options.base.length))
@@ -500,6 +627,7 @@ function documaruSite(options: SiteOptions): Plugin[] {
     generateBundle() {
       for (const file of listFiles(options.docsDir)) {
         if (PAGE_EXTENSION.test(file) || path.basename(file) === "_category_.json") continue
+        if (file === LLMS_FILE || file === LLMS_FULL_FILE) continue
         this.emitFile({ type: "asset", fileName: file, source: fs.readFileSync(path.join(options.docsDir, file)) })
       }
     },
